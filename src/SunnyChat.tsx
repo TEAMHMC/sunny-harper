@@ -15,6 +15,7 @@ interface Message {
   content: string;
   timestamp: Date;
   senderName?: string;
+  isCrisis?: boolean;
 }
 
 interface HandoffState {
@@ -99,6 +100,19 @@ function renderMessageContent(text: string, isUser: boolean): React.ReactNode {
       </a>
     );
   });
+}
+
+// Crisis keyword detection — checked BEFORE the API call
+const CRISIS_SIGNALS = [
+  'suicid', 'kill myself', 'end my life', 'end it all', 'self-harm', 'self harm',
+  'cutting', 'hurt myself', 'want to die',
+  "don't want to be here", 'dont want to be here', 'not worth living',
+  'overdose', 'crisis', 'emergency', 'in danger', 'abuse', 'harming myself',
+];
+
+function detectCrisis(userText: string): boolean {
+  const lower = userText.toLowerCase();
+  return CRISIS_SIGNALS.some(signal => lower.includes(signal));
 }
 
 function detectLang(text: string): 'en' | 'es' {
@@ -286,6 +300,21 @@ export const SunnyChat: React.FC<SunnyConfig> = (props) => {
       return;
     }
 
+    // Crisis detection — inject resources immediately, then still let API respond
+    if (detectCrisis(content)) {
+      const crisisContent = lang === 'es'
+        ? 'Si tu o alguien que conoces esta en crisis, por favor comunicate ahora.\n\n988 Linea de Crisis de Suicidio: Llama o envia un mensaje de texto al 988\nLinea de Ayuda 24/7 del LACDMH: 1-800-854-7771\n\nSunny sigue obteniendo una respuesta para ti.'
+        : 'If you or someone you know is in crisis, please reach out now.\n\n988 Suicide and Crisis Lifeline: Call or text 988\nLACDMH 24/7 Help Line: 1-800-854-7771\n\nSunny is still getting a response for you.';
+      setMessages(prev => [...prev, {
+        id: `crisis-${Date.now()}`,
+        type: 'bot',
+        content: crisisContent,
+        timestamp: new Date(),
+        senderName: 'Sunny',
+        isCrisis: true,
+      }]);
+    }
+
     // Handoff contact collection
     if (handoff.awaitingContact) {
       setIsTyping(false);
@@ -464,16 +493,18 @@ export const SunnyChat: React.FC<SunnyConfig> = (props) => {
                   <div
                     style={{
                       maxWidth: '85%',
-                      padding: '10px 14px',
+                      padding: message.isCrisis ? '12px 14px' : '10px 14px',
                       borderRadius: message.type === 'user' ? '16px 16px 4px 16px' : '16px 16px 16px 4px',
-                      backgroundColor: message.type === 'user' ? primaryColor : 'white',
+                      backgroundColor: message.isCrisis ? '#fff7ed' : message.type === 'user' ? primaryColor : 'white',
                       color: message.type === 'user' ? 'white' : '#1f2937',
-                      border: message.type === 'user' ? '1.5px solid black' : '1px solid #e5e7eb',
-                      boxShadow: '0 1px 3px rgba(0,0,0,0.06)',
+                      border: message.isCrisis ? '1.5px solid #f97316' : message.type === 'user' ? '1.5px solid black' : '1px solid #e5e7eb',
+                      boxShadow: message.isCrisis ? '0 2px 8px rgba(249,115,22,0.15)' : '0 1px 3px rgba(0,0,0,0.06)',
                     }}
+                    role={message.isCrisis ? 'alert' : undefined}
+                    aria-live={message.isCrisis ? 'assertive' : undefined}
                   >
                     {message.type === 'bot' && message.senderName && (
-                      <p style={{ margin: '0 0 4px 0', fontSize: '11px', fontWeight: 600, color: primaryColor }}>{message.senderName}</p>
+                      <p style={{ margin: '0 0 4px 0', fontSize: '11px', fontWeight: 600, color: message.isCrisis ? '#c2410c' : primaryColor }}>{message.senderName}</p>
                     )}
                     <p style={{ margin: 0, fontSize: '14px', lineHeight: 1.55, whiteSpace: 'pre-wrap', color: 'inherit', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
                       {renderMessageContent(message.content, message.type === 'user')}
@@ -541,6 +572,13 @@ export const SunnyChat: React.FC<SunnyConfig> = (props) => {
 
           {/* Input */}
           <div style={{ padding: '10px 12px', paddingBottom: 'max(10px, calc(10px + env(safe-area-inset-bottom, 0px)))', backgroundColor: 'white', borderTop: '1px solid #e5e7eb' }}>
+            {handoff.awaitingContact && (
+              <p style={{ margin: '0 0 8px 0', fontSize: '11px', color: '#6b7280', textAlign: 'center', lineHeight: 1.5 }}>
+                {lang === 'es'
+                  ? 'Tu nombre e informacion de contacto seran compartidos con el personal de Health Matters Clinic para dar seguimiento contigo.'
+                  : 'Your name and contact information will be shared with Health Matters Clinic staff to follow up with you.'}
+              </p>
+            )}
             <form
               onSubmit={(e) => { e.preventDefault(); handleSendMessage(inputValue); }}
               style={{ display: 'flex', gap: '8px', alignItems: 'center' }}
