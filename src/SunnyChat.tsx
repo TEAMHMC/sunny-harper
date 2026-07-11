@@ -40,7 +40,7 @@ const DEFAULT_CONFIG: Required<SunnyConfig> = {
 
 
 const QUICK_ACTIONS = [
-  { label: 'Events This May',  labelEs: 'Eventos en Mayo',  query: 'What events are happening this May for Take Action LA?' },
+  { label: 'Upcoming Events',  labelEs: 'Proximos Eventos', query: 'What events are coming up with Health Matters Clinic?' },
   { label: 'Mental Health',    labelEs: 'Salud Mental',     query: 'I need mental health support' },
   { label: 'Find Resources',   labelEs: 'Recursos',         query: 'I need help finding resources near me' },
   { label: 'Check Yourself',   labelEs: 'Autoevaluacion',   query: 'I want to check in on my mental health' },
@@ -159,7 +159,15 @@ export const SunnyChat: React.FC<SunnyConfig> = (props) => {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const announcerRef = useRef<HTMLDivElement>(null);
+  const toggleButtonRef = useRef<HTMLButtonElement>(null);
+  const mountedRef = useRef(true);
   const isReturningUser = messages.length > 0;
+
+  // Track mounted state so async callbacks do not update state after unmount
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   const lang = detectedLang;
   const text = TEXT[lang];
@@ -184,10 +192,10 @@ export const SunnyChat: React.FC<SunnyConfig> = (props) => {
     }
   }, [messages]);
 
-  // Greeting on first open
+  // Greeting on first open — store timer ref to cancel on cleanup
   useEffect(() => {
     if (isOpen && messages.length === 0) {
-      setTimeout(() => {
+      const timer = setTimeout(() => {
         setMessages([
           {
             id: 'greeting',
@@ -198,12 +206,19 @@ export const SunnyChat: React.FC<SunnyConfig> = (props) => {
           },
         ]);
       }, 300);
+      return () => clearTimeout(timer);
     }
   }, [isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Focus input on open
+  // Focus input on open, return focus to toggle button on close
   useEffect(() => {
-    if (isOpen) setTimeout(() => inputRef.current?.focus(), 100);
+    if (isOpen) {
+      const timer = setTimeout(() => inputRef.current?.focus(), 100);
+      return () => clearTimeout(timer);
+    } else {
+      // Return focus to the toggle button so keyboard users are not stranded
+      toggleButtonRef.current?.focus();
+    }
   }, [isOpen]);
 
   const addBotMessage = useCallback((content: string) => {
@@ -236,25 +251,25 @@ export const SunnyChat: React.FC<SunnyConfig> = (props) => {
     const transcript = messages.slice(-15).map(m => ({ type: m.type, content: m.content }));
     const summary = messages.filter(m => m.type === 'user').slice(-3).map(m => m.content).join(' | ');
     try {
-      const timeoutPromise = new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('timeout')), 10000)
-      );
-      const fetchPromise = fetch(SUNNY_HANDOFF_ENDPOINT, {
+      // Use AbortSignal.timeout so no dangling timer is created
+      const res = await fetch(SUNNY_HANDOFF_ENDPOINT, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sessionId, category: handoff.category, transcript, summary, userContact: contact, lang }),
+        signal: AbortSignal.timeout(10000),
       });
-      const res = await Promise.race([fetchPromise, timeoutPromise]);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      addBotMessage(
-        lang === 'es'
-          ? `Listo. Alguien del equipo de Health Matters Clinic se pondra en contacto contigo pronto. ${text.handoff_confirm}`
-          : `Done. Someone from the Health Matters Clinic team will be in touch soon. ${text.handoff_confirm}`
-      );
+      if (mountedRef.current) {
+        addBotMessage(
+          lang === 'es'
+            ? `Listo. Alguien del equipo de Health Matters Clinic se pondra en contacto contigo pronto. ${text.handoff_confirm}`
+            : `Done. Someone from the Health Matters Clinic team will be in touch soon. ${text.handoff_confirm}`
+        );
+      }
     } catch {
-      addBotMessage(text.error);
+      if (mountedRef.current) addBotMessage(text.error);
     }
-    setHandoff({ active: false, category: 'general', awaitingContact: false });
+    if (mountedRef.current) setHandoff({ active: false, category: 'general', awaitingContact: false });
   }, [messages, sessionId, handoff.category, lang, addBotMessage, text]);
 
   const handleSendMessage = useCallback(async (content: string) => {
@@ -287,6 +302,7 @@ export const SunnyChat: React.FC<SunnyConfig> = (props) => {
         localStorage.removeItem('sunny_messages');
         localStorage.removeItem('sunny_session_id');
       } catch {}
+      if (!mountedRef.current) return;
       setIsTyping(false);
       setMessages([{
         id: `bot-${Date.now()}`,
@@ -346,7 +362,7 @@ export const SunnyChat: React.FC<SunnyConfig> = (props) => {
 
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      if (!data.reply) throw new Error('Empty reply');
+      if (!data.reply || typeof data.reply !== 'string') throw new Error('Empty reply');
 
       // Strip markdown formatting — chat renders plain text with inline links
       const cleaned = data.reply
@@ -355,12 +371,12 @@ export const SunnyChat: React.FC<SunnyConfig> = (props) => {
         .replace(/^#{1,3}\s/gm, '')
         .trim();
 
-      addBotMessage(cleaned);
+      if (mountedRef.current) addBotMessage(cleaned);
     } catch (e) {
-      addBotMessage(text.error);
+      if (mountedRef.current) addBotMessage(text.error);
     }
 
-    setIsTyping(false);
+    if (mountedRef.current) setIsTyping(false);
   }, [messages, lang, sessionId, handoff.awaitingContact, submitHandoff, addBotMessage, text.error]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -387,11 +403,13 @@ export const SunnyChat: React.FC<SunnyConfig> = (props) => {
 
       {/* Chat toggle button */}
       <button
+        ref={toggleButtonRef}
         onClick={() => setIsOpen(!isOpen)}
         style={{ ...positionStyle, position: 'fixed', bottom: '1rem', zIndex: 9999, width: '56px', height: '56px', borderRadius: '50%', backgroundColor: primaryColor, color: 'white', border: '1.5px solid black', boxShadow: '0 4px 12px rgba(0,0,0,0.2)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'transform 0.2s' }}
         aria-label={isOpen ? TEXT.en.minimize : TEXT.en.open}
         aria-expanded={isOpen}
         aria-haspopup="dialog"
+        aria-controls="sunny-chat-dialog"
         onMouseEnter={e => (e.currentTarget.style.transform = 'scale(1.1)')}
         onMouseLeave={e => (e.currentTarget.style.transform = 'scale(1)')}
       >
@@ -412,6 +430,7 @@ export const SunnyChat: React.FC<SunnyConfig> = (props) => {
       {/* Chat window */}
       {isOpen && (
         <div
+          id="sunny-chat-dialog"
           role="dialog"
           aria-label="Chat with Sunny, Health Matters Clinic AI assistant"
           aria-modal="false"
@@ -582,7 +601,6 @@ export const SunnyChat: React.FC<SunnyConfig> = (props) => {
             <form
               onSubmit={(e) => { e.preventDefault(); handleSendMessage(inputValue); }}
               style={{ display: 'flex', gap: '8px', alignItems: 'center' }}
-              role="search"
               aria-label="Send a message to Sunny"
             >
               <label htmlFor="sunny-input" style={{ position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0,0,0,0)' }}>
