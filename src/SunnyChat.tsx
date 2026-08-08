@@ -405,7 +405,7 @@ export const SunnyChat: React.FC<SunnyConfig> = (props) => {
       <button
         ref={toggleButtonRef}
         onClick={() => setIsOpen(!isOpen)}
-        style={{ ...positionStyle, position: 'fixed', bottom: '1rem', zIndex: 9999, width: '56px', height: '56px', borderRadius: '50%', backgroundColor: primaryColor, color: 'white', border: '1.5px solid black', boxShadow: '0 4px 12px rgba(0,0,0,0.2)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'transform 0.2s' }}
+        style={{ ...positionStyle, position: 'fixed', bottom: '1rem', zIndex: 9999, width: '56px', height: '56px', borderRadius: '50%', backgroundColor: primaryColor, color: 'white', border: '1px solid #0f0f0f', boxShadow: '0 4px 12px rgba(0,0,0,0.2)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'transform 0.2s' }}
         aria-label={isOpen ? TEXT.en.minimize : TEXT.en.open}
         aria-expanded={isOpen}
         aria-haspopup="dialog"
@@ -443,7 +443,7 @@ export const SunnyChat: React.FC<SunnyConfig> = (props) => {
             height: 'min(580px, calc(100dvh - 120px))',
             backgroundColor: 'white',
             borderRadius: '16px',
-            border: '1.5px solid black',
+            border: '1px solid #0f0f0f',
             boxShadow: '0 8px 32px rgba(0,0,0,0.15)',
             display: 'flex',
             flexDirection: 'column',
@@ -624,7 +624,7 @@ export const SunnyChat: React.FC<SunnyConfig> = (props) => {
                 type="submit"
                 disabled={!inputValue.trim() || isTyping}
                 aria-label={text.send}
-                style={{ width: '38px', height: '38px', borderRadius: '50%', backgroundColor: primaryColor, border: '1.5px solid black', color: 'white', cursor: inputValue.trim() ? 'pointer' : 'default', opacity: inputValue.trim() ? 1 : 0.5, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, transition: 'opacity 0.15s' }}
+                style={{ width: '38px', height: '38px', borderRadius: '50%', backgroundColor: primaryColor, border: '1px solid #0f0f0f', color: 'white', cursor: inputValue.trim() ? 'pointer' : 'default', opacity: inputValue.trim() ? 1 : 0.5, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, transition: 'opacity 0.15s' }}
               >
                 <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
