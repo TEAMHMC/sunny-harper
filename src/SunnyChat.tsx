@@ -61,10 +61,18 @@ const TEXT = {
     new_chat: 'New conversation',
     minimize: 'Minimize chat',
     open: 'Chat with Sunny',
-    handoff_prompt: 'What is the best way to reach you — email or phone number?',
+    handoff_prompt: 'What is the best way to reach you: email or phone number?',
     handoff_confirm: 'I will make sure the right person gets this.',
-    error: 'Sorry, I\'m having trouble right now. Browse our Resource Directory or Event Finder to find what you need — or call 988 for immediate support.',
+    error: 'Sorry, I am having trouble right now. Browse our Resource Directory or Event Finder to find what you need, or call 988 for immediate support.',
     clear_chat: 'Clear chat',
+    // Safety copy used whenever the AI call fails or a distressed message arrives while we are
+    // collecting contact details. Leads with crisis resources, never with a contact request.
+    safety_resources: '988 Suicide and Crisis Lifeline: call or text 988, free and confidential, 24 hours a day.\nCrisis Text Line: text HOME to 741741.\nHealth Matters Clinic: (323) 990-4325.',
+    safety_lead: 'You do not have to wait on me to get support.',
+    safety_trouble: 'I am having trouble connecting right now.',
+    safety_emergency: 'If you are in immediate danger, call 911.',
+    safety_still_here: 'Someone from our team can still follow up with you whenever you are ready.',
+    safety_also: 'You can also text HOME to 741741, or reach our team at (323) 990-4325.',
   },
   es: {
     greeting: 'Hola, soy Sunny. Que te trae por aqui hoy?',
@@ -77,10 +85,16 @@ const TEXT = {
     new_chat: 'Nueva conversacion',
     minimize: 'Minimizar chat',
     open: 'Chatear con Sunny',
-    handoff_prompt: 'Cual es la mejor manera de contactarte — correo electronico o numero de telefono?',
+    handoff_prompt: 'Cual es la mejor manera de contactarte: correo electronico o numero de telefono?',
     handoff_confirm: 'Me asegurare de que la persona correcta reciba esto.',
-    error: 'Lo siento, estoy teniendo problemas ahora mismo. Busca en nuestro Directorio de Recursos o en el Buscador de Eventos — o llama al 988 para apoyo inmediato.',
+    error: 'Lo siento, estoy teniendo problemas ahora mismo. Busca en nuestro Directorio de Recursos o en el Buscador de Eventos, o llama al 988 para apoyo inmediato.',
     clear_chat: 'Borrar chat',
+    safety_resources: '988 Linea de Crisis y Suicidio: llama o envia un mensaje de texto al 988, gratis y confidencial, las 24 horas.\nLinea de Texto de Crisis: envia HOME al 741741.\nHealth Matters Clinic: (323) 990-4325.',
+    safety_lead: 'No tienes que esperarme para recibir apoyo.',
+    safety_trouble: 'Estoy teniendo problemas para conectarme.',
+    safety_emergency: 'Si estas en peligro inmediato, llama al 911.',
+    safety_still_here: 'Alguien de nuestro equipo puede darte seguimiento cuando estes listo.',
+    safety_also: 'Tambien puedes enviar HOME al 741741 o llamar a nuestro equipo al (323) 990-4325.',
   },
 };
 
@@ -113,6 +127,28 @@ const CRISIS_SIGNALS = [
 function detectCrisis(userText: string): boolean {
   const lower = userText.toLowerCase();
   return CRISIS_SIGNALS.some(signal => lower.includes(signal));
+}
+
+// Softer distress signals. These do NOT change what counts as a crisis: CRISIS_SIGNALS above is
+// still the only trigger for the immediate crisis block and the server side alert. This list is
+// used only to decide which copy to send when we cannot reach the AI, or when someone in
+// distress replies while we are collecting contact details. It only ever adds resources.
+const DISTRESS_SIGNALS = [
+  'mental health', 'depress', 'anxiet', 'anxious', 'panic', 'struggling', 'struggle',
+  'need support', 'need help', 'therapist', 'therapy', 'counseling', 'counselor',
+  'psychiatr', 'not okay', 'not ok', 'falling apart', 'breaking down', 'hopeless',
+  'worthless', 'alone', 'lonely', 'cannot cope', "can't cope", 'cant cope',
+  'overwhelmed', 'trauma', 'ptsd', 'grief', 'grieving',
+  'salud mental', 'depresion', 'deprimido', 'deprimida', 'ansiedad', 'ansioso', 'ansiosa',
+  'panico', 'terapia', 'terapeuta', 'necesito ayuda', 'necesito apoyo', 'no estoy bien',
+  'me siento solo', 'me siento sola', 'agobiado', 'agobiada', 'sin esperanza', 'duelo',
+];
+
+// True when a message suggests distress or a request for mental health support. Reuses the
+// existing crisis detection first, then the softer list above.
+function needsSafetyFirst(userText: string): boolean {
+  const lower = userText.toLowerCase();
+  return detectCrisis(userText) || DISTRESS_SIGNALS.some(signal => lower.includes(signal));
 }
 
 function detectLang(text: string): 'en' | 'es' {
@@ -231,16 +267,33 @@ export const SunnyChat: React.FC<SunnyConfig> = (props) => {
     }]);
   }, []);
 
+  // Crisis resources for the paths where no AI reply is available. `brief` is used when the
+  // crisis block was already shown for this same message, so the numbers are not repeated.
+  const safetyFallbackText = useCallback((brief: boolean) => (
+    brief
+      ? `${text.safety_trouble} ${text.safety_also}`
+      : `${text.safety_trouble} ${text.safety_lead}\n\n${text.safety_resources}\n\n${text.safety_emergency}`
+  ), [text]);
+
   const triggerHandoff = useCallback((category = 'general') => {
     setHandoff({ active: true, category, awaitingContact: true });
     addBotMessage(text.handoff_prompt);
   }, [addBotMessage, text.handoff_prompt]);
 
-  const submitHandoff = useCallback(async (contact: string) => {
+  const submitHandoff = useCallback(async (contact: string, crisisAlreadyShown = false) => {
     // Validate: must contain @ (email) or at least 7 digits (phone)
     const hasEmail = contact.includes('@');
     const hasPhone = (contact.replace(/\D/g, '').length >= 7);
     if (!hasEmail && !hasPhone) {
+      // Someone in distress must never be answered with a contact prompt. Lead with resources,
+      // leave contact collection behind, and let the next message route normally.
+      if (needsSafetyFirst(contact)) {
+        addBotMessage(crisisAlreadyShown
+          ? `${text.safety_also} ${text.safety_still_here}`
+          : `${text.safety_lead}\n\n${text.safety_resources}\n\n${text.safety_still_here}`);
+        setHandoff({ active: false, category: 'general', awaitingContact: false });
+        return;
+      }
       addBotMessage(lang === 'es'
         ? 'Por favor ingresa un correo electronico o numero de telefono valido.'
         : 'Please enter a valid email address or phone number.');
@@ -334,11 +387,12 @@ export const SunnyChat: React.FC<SunnyConfig> = (props) => {
     // Handoff contact collection
     if (handoff.awaitingContact) {
       setIsTyping(false);
-      await submitHandoff(content.trim());
+      await submitHandoff(content.trim(), detectCrisis(content));
       return;
     }
 
     // Route everything through Claude
+    let serverFallback = '';
     try {
       const history = messages.filter(m => m.type !== 'system').slice(-12).map(m => ({
         type: m.type === 'user' ? 'user' : 'bot',
@@ -360,7 +414,15 @@ export const SunnyChat: React.FC<SunnyConfig> = (props) => {
         signal: AbortSignal.timeout(22000),
       });
 
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        // The API returns safety copy in `fallback` on failure. Keep it so the user sees a real
+        // answer instead of a generic error.
+        try {
+          const errBody = await res.json();
+          if (typeof errBody?.fallback === 'string') serverFallback = errBody.fallback;
+        } catch {}
+        throw new Error(`HTTP ${res.status}`);
+      }
       const data = await res.json();
       if (!data.reply || typeof data.reply !== 'string') throw new Error('Empty reply');
 
@@ -373,11 +435,19 @@ export const SunnyChat: React.FC<SunnyConfig> = (props) => {
 
       if (mountedRef.current) addBotMessage(cleaned);
     } catch (e) {
-      if (mountedRef.current) addBotMessage(text.error);
+      // The AI is unreachable (quota, key rotation, network, outage). If the message suggests
+      // distress, answer with crisis resources rather than a generic error or a contact prompt.
+      if (mountedRef.current) {
+        if (needsSafetyFirst(content)) {
+          addBotMessage(safetyFallbackText(detectCrisis(content)));
+        } else {
+          addBotMessage(serverFallback || text.error);
+        }
+      }
     }
 
     if (mountedRef.current) setIsTyping(false);
-  }, [messages, lang, sessionId, handoff.awaitingContact, submitHandoff, addBotMessage, text.error]);
+  }, [messages, lang, sessionId, handoff.awaitingContact, submitHandoff, addBotMessage, safetyFallbackText, text.error]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
