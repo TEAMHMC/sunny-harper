@@ -584,10 +584,11 @@ export const SunnyChat: React.FC<SunnyConfig> = (props) => {
                       maxWidth: '85%',
                       padding: message.isCrisis ? '12px 14px' : '10px 14px',
                       borderRadius: message.type === 'user' ? '16px 16px 4px 16px' : '16px 16px 16px 4px',
-                      backgroundColor: message.isCrisis ? '#fff7ed' : message.type === 'user' ? primaryColor : 'white',
-                      color: message.type === 'user' ? 'white' : '#1f2937',
-                      border: message.isCrisis ? '1.5px solid #f97316' : message.type === 'user' ? '1.5px solid black' : '1px solid #e5e7eb',
-                      boxShadow: message.isCrisis ? '0 2px 8px rgba(249,115,22,0.15)' : '0 1px 3px rgba(0,0,0,0.06)',
+                      backgroundColor: message.isCrisis ? '#fff7ed' : message.type === 'user' ? primaryColor : '#f4f4f5',
+                      color: message.type === 'user' ? 'white' : '#27272a',
+                      // Messages carry no outline. Only a crisis message does, so it cannot be missed.
+                      border: message.isCrisis ? '1.5px solid #f97316' : 'none',
+                      boxShadow: message.isCrisis ? '0 2px 8px rgba(249,115,22,0.15)' : 'none',
                     }}
                     role={message.isCrisis ? 'alert' : undefined}
                     aria-live={message.isCrisis ? 'assertive' : undefined}
@@ -634,7 +635,7 @@ export const SunnyChat: React.FC<SunnyConfig> = (props) => {
                         handleSendMessage(lang === 'en' ? action.query : action.labelEs);
                       }
                     }}
-                    style={{ padding: '5px 12px', backgroundColor: '#f3f4f6', border: '1px solid #e5e7eb', borderRadius: '20px', fontSize: '12px', fontWeight: 600, color: '#374151', cursor: 'pointer', whiteSpace: 'nowrap' }}
+                    style={{ padding: '10px 16px', backgroundColor: 'white', border: '1px solid #0f0f0f', borderRadius: '16px 16px 16px 4px', fontSize: '14px', fontWeight: 400, color: '#27272a', cursor: 'pointer', whiteSpace: 'nowrap' }}
                   >
                     {lang === 'en' ? action.label : action.labelEs}
                   </button>
@@ -651,7 +652,7 @@ export const SunnyChat: React.FC<SunnyConfig> = (props) => {
                       ]);
                     }, 300);
                   }}
-                  style={{ padding: '5px 12px', backgroundColor: '#f3f4f6', border: '1px solid #e5e7eb', borderRadius: '20px', fontSize: '12px', fontWeight: 600, color: '#374151', cursor: 'pointer', whiteSpace: 'nowrap' }}
+                  style={{ padding: '10px 16px', backgroundColor: 'white', border: '1px solid #0f0f0f', borderRadius: '16px 16px 16px 4px', fontSize: '14px', fontWeight: 400, color: '#27272a', cursor: 'pointer', whiteSpace: 'nowrap' }}
                 >
                   {text.clear_chat}
                 </button>
@@ -686,15 +687,15 @@ export const SunnyChat: React.FC<SunnyConfig> = (props) => {
                 placeholder={handoff.awaitingContact ? text.handoff_prompt : text.placeholder}
                 autoComplete="off"
                 aria-label={text.placeholder}
-                style={{ flex: 1, backgroundColor: '#f3f4f6', border: '1px solid #e5e7eb', borderRadius: '20px', padding: '9px 16px', fontSize: '16px', outline: 'none', fontFamily: 'inherit' }}
+                style={{ flex: 1, backgroundColor: 'white', border: '1px solid #0f0f0f', borderRadius: '16px', padding: '9px 16px', fontSize: '16px', outline: 'none', fontFamily: 'inherit' }}
                 onFocus={e => { e.target.style.borderColor = primaryColor; e.target.style.boxShadow = `0 0 0 2px ${primaryColor}33`; }}
-                onBlur={e => { e.target.style.borderColor = '#e5e7eb'; e.target.style.boxShadow = 'none'; }}
+                onBlur={e => { e.target.style.borderColor = '#0f0f0f'; e.target.style.boxShadow = 'none'; }}
               />
               <button
                 type="submit"
                 disabled={!inputValue.trim() || isTyping}
                 aria-label={text.send}
-                style={{ width: '38px', height: '38px', borderRadius: '50%', backgroundColor: primaryColor, border: '1px solid #0f0f0f', color: 'white', cursor: inputValue.trim() ? 'pointer' : 'default', opacity: inputValue.trim() ? 1 : 0.5, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, transition: 'opacity 0.15s' }}
+                style={{ width: '44px', height: '44px', borderRadius: '16px', backgroundColor: primaryColor, border: '1px solid #0f0f0f', color: 'white', cursor: inputValue.trim() ? 'pointer' : 'default', opacity: inputValue.trim() ? 1 : 0.5, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, transition: 'opacity 0.15s' }}
               >
                 <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
