@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { linkify } from './linkify';
 
 export interface SunnyConfig {
   lang?: 'en' | 'es';
@@ -100,17 +101,13 @@ const TEXT = {
 
 function renderMessageContent(text: string, isUser: boolean): React.ReactNode {
   if (isUser) return text;
-  // Match full https:// URLs or bare healthmatters.clinic / eventfinder.healthmatters.clinic paths
-  const urlRegex = /(https?:\/\/[^\s)>\]]+|(?:eventfinder\.)?healthmatters\.clinic\/[^\s)>\]]*)/g;
-  const parts = text.split(urlRegex);
-  return parts.map((part, i) => {
-    const isUrl = /^https?:\/\//.test(part) || /^(?:eventfinder\.)?healthmatters\.clinic\//.test(part);
-    if (!isUrl) return part;
-    const href = part.startsWith('http') ? part : `https://${part}`;
+  // Every HMC address, full URL, markdown link and email becomes a link. See src/linkify.ts.
+  return linkify(text).map((part, i) => {
+    if (!part.href) return part.text;
     return (
-      <a key={i} href={href} target="_blank" rel="noopener noreferrer"
+      <a key={i} href={part.href} target={part.href.startsWith('mailto:') ? undefined : '_blank'} rel="noopener noreferrer"
         style={{ color: '#233dff', textDecoration: 'underline', overflowWrap: 'anywhere', wordBreak: 'break-all', display: 'inline' }}>
-        {part}
+        {part.text}
       </a>
     );
   });
